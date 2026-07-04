@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PURGE WAR</title>
+<style>
+	:root{
+		--bg:       #07070b;
+		--white:    #ffffff;
+		--dim:      rgba(255,255,255,.68);
+		--muted:    rgba(255,255,255,.41);
+		--ghost:    rgba(255,255,255,.24);
+		--line:     rgba(255,255,255,.09);
+		--red:      #ff304e;
+		--green:    #37c069;
+	}
+
+	*{ margin:0; padding:0; box-sizing:border-box; }
+
+	html,body{
+		width:100%; height:100%;
+		background:var(--bg);
+		overflow:hidden;
+		font-family:"Segoe UI","Roboto",Arial,sans-serif;
+		-webkit-font-smoothing:antialiased;
+	}
+
+	/* fond : vignette + grille tactique discrète */
+	.bg{
+		position:fixed; inset:0;
+		background:
+			radial-gradient(ellipse at 50% 40%, rgba(255,255,255,.035), transparent 60%),
+			radial-gradient(ellipse at 50% 100%, rgba(255,48,78,.10), transparent 55%),
+			var(--bg);
+	}
+	.bg::before{
+		content:"";
+		position:absolute; inset:0;
+		background-image:
+			linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+			linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+		background-size:42px 42px;
+		mask-image:radial-gradient(ellipse at 50% 45%, black 0%, transparent 72%);
+	}
+	.scan{
+		position:absolute; inset:0;
+		background:repeating-linear-gradient(
+			0deg, rgba(255,255,255,.02) 0px, rgba(255,255,255,.02) 1px,
+			transparent 1px, transparent 3px
+		);
+		pointer-events:none;
+	}
+
+	.wrap{
+		position:relative; z-index:2;
+		width:100%; height:100%;
+		display:flex; flex-direction:column;
+		align-items:center; justify-content:center;
+	}
+
+	/* statut serveur, coin haut-droit */
+	.status-pill{
+		position:fixed; top:26px; right:32px;
+		display:flex; align-items:center; gap:8px;
+		font-size:11px; font-weight:600; letter-spacing:.14em;
+		color:var(--muted); text-transform:uppercase;
+	}
+	.dot{
+		width:6px; height:6px; border-radius:50%;
+		background:var(--green);
+		box-shadow:0 0 8px var(--green);
+		animation:pulse 1.6s ease-in-out infinite;
+	}
+	@keyframes pulse{
+		0%,100%{ opacity:1; }
+		50%{ opacity:.35; }
+	}
+
+	.eyebrow{
+		font-size:12px; font-weight:600; letter-spacing:.32em;
+		color:var(--muted); text-transform:uppercase;
+		margin-bottom:18px;
+	}
+
+	.logo{
+		font-size:74px; font-weight:700; letter-spacing:.02em;
+		line-height:1; white-space:nowrap;
+		text-shadow:0 0 60px rgba(255,255,255,.06);
+	}
+	.logo .purge{ color:var(--white); }
+	.logo .war{ color:var(--red); margin-left:.22em; text-shadow:0 0 40px rgba(255,48,78,.35); }
+
+	.rule{
+		width:340px; height:1px;
+		background:var(--line);
+		margin:26px 0 20px;
+	}
+
+	.status-line{
+		font-size:13px; font-weight:500; letter-spacing:.04em;
+		color:var(--dim);
+		min-height:18px;
+		margin-bottom:22px;
+		text-align:center;
+	}
+	.status-line .file{ color:var(--ghost); }
+
+	/* barre de progression indéterminée */
+	.bar-track{
+		width:340px; height:2px;
+		background:var(--line);
+		position:relative;
+		overflow:hidden;
+	}
+	.bar-fill{
+		position:absolute; top:0; left:0; height:100%;
+		width:36%;
+		background:linear-gradient(90deg, transparent, var(--white) 40%, var(--red) 100%);
+		animation:slide 1.4s ease-in-out infinite;
+	}
+	@keyframes slide{
+		0%{ left:-40%; }
+		100%{ left:100%; }
+	}
+
+	.footer{
+		position:fixed; bottom:26px; left:0; right:0;
+		display:flex; justify-content:space-between;
+		padding:0 32px;
+		font-size:11px; font-weight:600; letter-spacing:.1em;
+		color:var(--ghost); text-transform:uppercase;
+	}
+	.footer span b{ color:var(--muted); font-weight:700; }
+</style>
+</head>
+<body>
+
+	<div class="bg"><div class="scan"></div></div>
+
+	<div class="status-pill"><span class="dot"></span><span>Connexion sécurisée</span></div>
+
+	<div class="wrap">
+		<div class="eyebrow">Connexion au serveur</div>
+
+		<div class="logo"><span class="purge">PURGE</span><span class="war">WAR</span></div>
+
+		<div class="rule"></div>
+
+		<div class="status-line" id="status">Initialisation…</div>
+
+		<div class="bar-track"><div class="bar-fill"></div></div>
+	</div>
+
+	<div class="footer">
+		<span id="map-name">CARTE — —</span>
+		<span id="server-name">PURGE WAR</span>
+	</div>
+
+<script>
+	var statusEl   = document.getElementById("status");
+	var mapEl      = document.getElementById("map-name");
+	var serverEl   = document.getElementById("server-name");
+
+	// Appelé par le moteur une fois les infos serveur connues
+	function GameDetails(serverName, serverURL, mapName, maxPlayers, steamID, gameMode){
+		if (serverName) serverEl.textContent = serverName;
+		if (mapName)    mapEl.textContent = "CARTE — " + mapName.toUpperCase();
+		statusEl.textContent = "Chargement de la partie…";
+	}
+
+	// Téléchargement d'un module / addon
+	function DownloadingModule(name){
+		statusEl.innerHTML = "Téléchargement du module <span class=\"file\">" + name + "</span>";
+	}
+
+	// Téléchargement d'un fichier précis
+	function DownloadingFile(name){
+		statusEl.innerHTML = "Téléchargement <span class=\"file\">" + name + "</span>";
+	}
+
+	// Message de filtre / statut générique renvoyé par le moteur
+	function SetFilterText(text){
+		if (text && text.length > 0) statusEl.textContent = text;
+	}
+
+	// Petite animation de points pendant les phases sans infos précises
+	var dots = 0;
+	setInterval(function(){
+		if (statusEl.textContent.indexOf("Téléchargement") !== -1) return;
+		dots = (dots + 1) % 4;
+		statusEl.textContent = "Initialisation" + ".".repeat(dots);
+	}, 500);
+</script>
+
+</body>
+</html>
